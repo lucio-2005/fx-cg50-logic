@@ -1,4 +1,5 @@
-/* Runs a circuit from a file and prints every change: time, net, value.
+/* run file [0]: runs a circuit from a file, with flip-flops that start at 0 if
+   there's a second argument, and prints every change: time, net, value.
    File: nets, parts, input changes, end time; then for each part its type,
    number of inputs, delay, output, opposite output and inputs; then for each
    input change its time, net and value, in order of time. */
@@ -54,6 +55,8 @@ int main(int argc, char **argv)
     }
     void *memory = malloc(size);
     logic_sim *s = logic_init(memory, parts, nparts, nnets, print, NULL);
+    if(argc > 2)
+        logic_start_at_0(s);
     for(int i = 0;;) {
         int32_t t = logic_next(s);
         if(i < ninputs && (t < 0 || in[i][0] < t))

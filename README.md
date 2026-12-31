@@ -1,29 +1,89 @@
 # Logic simulator for the fx-CG 50
 
-A simulator of gates, flip-flops and latches, written in C for a Python module on the CASIO fx-CG 50 (Graph 90+E). It's for circuits drawn on the calculator, with a timing diagram as the result.
+A simulator of gates, flip-flops and latches, as a module for Python on the CASIO fx-CG 50 (Graph 90+E). It's only the engine, for circuits drawn on the calculator or written in a list: your program shows the results.
 
-**There's no module to install yet.** The engine works on a computer, and hasn't run on a calculator. Next comes `logic.mpy`, for [PythonExtra+](https://github.com/lucio-2005/PythonExtra-Plus).
+It works with [PythonExtra+](https://github.com/lucio-2005/PythonExtra-Plus) 1.0.0 or later, but not with the original PythonExtra or CASIO's own Python app.
 
-## What it simulates
+## Quick start
 
-| Parts | |
-| ----- | - |
-| Gates | AND, NAND, OR, NOR, XOR, XNOR with 2 to 6 inputs, NOT, buffer |
-| Multiplexer | 2 inputs |
-| Flip-flops | D, T, JK, with optional reset and set |
-| Latches | D, with optional reset and set, and SR |
+1. Back up your calculator and install PythonExtra+.
+2. Download `logic.mpy` from the [latest release](../../releases/latest), or from the bottom of a run's page in the **Actions** tab. You can also [build it](#building).
+3. Copy it to the calculator by USB.
 
-- A net is 0, 1 or unknown. Everything starts unknown, so flip-flops need a reset.
+## Using it
+
+```python
+import logic
+
+# A counter from 0 to 3
+c = logic.Circuit([
+    ("dff", 5, ["n0", "clk"], ["q0", "n0"]),
+    ("xor", 3, ["q0", "q1"], ["d1"]),
+    ("dff", 5, ["d1", "clk"], ["q1"]),
+])
+r = c.run({"clk": (50, 100)}, 1000)
+print(r["q1"])      # [(0, 0), (155, 1), (355, 0), (555, 1), ...]
+```
+
+A part is `(type, delay, inputs, outputs)`. Inputs and outputs are names, and parts that use the same name are connected.
+
+| Type | Inputs | Outputs |
+| ---- | ------ | ------- |
+| `and`, `nand`, `or`, `nor`, `xor`, `xnor` | 2 to 6 | 1 |
+| `not`, `buf` | 1 | 1 |
+| `mux` | a, b, select: b if select is 1 | 1 |
+| `dff`, `tff` | d or t, clock, reset, set | q, opposite of q |
+| `jkff` | j, k, clock, reset, set | q, opposite of q |
+| `dlatch` | d, enable, reset, set | q, opposite of q |
+| `srlatch` | set, reset | q, opposite of q |
+
+Reset, set and the opposite output can be left out, or be `None`.
+
+| Call | What it does |
+| ---- | ------------ |
+| `logic.Circuit(parts, start=0)` | Makes a circuit. With `start=None`, flip-flops and latches start as unknown |
+| `c.run(inputs, until)` | Runs it from time 0 and returns the result |
+| `c.inputs()` | Names that no part drives |
+| `c.set(name, value)` | Changes an input, at the next `advance()` |
+| `c.advance(time)` | Moves to a time. Returns the changes on the way: `[(time, name, value), ...]` |
+| `c.next()` | Time of the next change, or `None` |
+| `c.value(name)`, `c.time` | A value and the time now |
+| `c.reset()` | Goes back to time 0, with every input unknown |
+| `r[name]` | A signal: `[(time, value), ...]` |
+| `r.at(name, time)`, `r.names()` | One value, and the names |
+| `r.end`, `r.full` | Time of the end, and `True` if it stopped early because there were too many changes |
+
+- Values are 0, 1, or `None` for unknown. Times are whole numbers up to 1,000,000,000, in the unit you like.
+- In `run()`, `inputs` is a dictionary. Each input is a value, a list of `(time, value)`, or a clock as a tuple: `(first rise, period)`. Inputs that aren't there stay unknown.
+- `run()` also takes `progress`, a function called with the percentage and `"Logic"`; `signals`, a list of the names to store; and `limit`, about how many changes to store. The default is 50000, which takes 400 kB.
+- `progress` can raise an exception to stop. AC/ON raises `KeyboardInterrupt`.
+- Mistakes in a circuit raise `ValueError` with the number of the part, from 0.
+
+## How it simulates
+
+- A signal is 0, 1 or unknown. Flip-flops and latches start at 0, and everything else as unknown.
 - Each part has its own delay, a whole number from 1. Pulses shorter than it disappear.
 - Reset and set act at once, when they're 1, and reset wins.
 - Loops of gates work, such as a latch made of two NANDs.
 - If the input of a flip-flop changes at the same time as its clock, it takes the new value.
 - If a clock or reset is unknown, the output becomes unknown when it could have changed.
-- Each net can only have one output on it. There are no three-state outputs.
+- Each name can only be the output of one part. There are no three-state outputs.
 
-An 8-bit counter of 15 parts uses about 900 bytes, and a circuit of 1000 parts about 50 kB.
+A circuit of 1000 parts uses about 80 kB.
 
-## Using it in C
+## Building
+
+With [Docker](https://docs.docker.com/get-started/get-docker/) installed, on Linux or macOS:
+
+```bash
+./build.sh
+```
+
+This makes `logic.mpy`. If you have the [fxSDK](https://git.planet-casio.com/Lephenixnoir/fxsdk) and the Python packages `pyelftools` and `ar`, run `make` instead.
+
+GitHub also builds the module after every push to `main` and every pull request. When you publish a release, it's attached to it.
+
+## Using the engine in C
 
 [`src/logic.h`](src/logic.h) has all the functions. The engine never allocates memory, and has no global variables.
 
@@ -47,23 +107,32 @@ This loop never ends for a circuit that never settles, such as a ring of three N
 
 ## Tests
 
-With GCC, Python and [Icarus Verilog](https://github.com/steveicarus/iverilog) installed:
+On the calculator, open [`tests/test_logic.py`](tests/test_logic.py).
+
+On a computer, with GCC, make, Git, Python and [Icarus Verilog](https://github.com/steveicarus/iverilog) installed:
 
 ```bash
 tests/pc/run.sh
 ```
 
-It makes 300 random circuits, writes each one in Verilog too, and checks that every signal changes at the same times in Icarus Verilog. `tests/pc/run.sh 5000` makes more of them. GitHub runs the tests after every push to `main` and every pull request.
+It makes 300 random circuits, writes each one in Verilog too, and checks that every signal changes at the same times in Icarus Verilog. `tests/pc/run.sh 5000` makes more of them. Then it runs the module inside MicroPython, with checks for memory errors.
 
 ## Files
 
 | File | |
 |-|-|
+| [`module.c`](module.c) | The Python interface |
 | [`src/logic.c`](src/logic.c), [`src/logic.h`](src/logic.h) | The engine |
 | [`tests/pc/run.sh`](tests/pc/run.sh) | Runs the tests |
 | [`tests/pc/test.py`](tests/pc/test.py) | Random and known circuits |
 | [`tests/pc/run.c`](tests/pc/run.c) | Runs a circuit from a file |
+| [`tests/pc/test_memory.py`](tests/pc/test_memory.py) | Runs out of memory at each step |
+| [`tests/pc/modules`](tests/pc/modules), [`tests/pc/variant`](tests/pc/variant) | The module inside MicroPython |
+| [`Makefile`](Makefile) | The source files and the PythonExtra+ version |
+| [`build.sh`](build.sh) | Builds it with Docker |
 | [`AGENTS.md`](AGENTS.md) | Instructions for AI tools |
+
+This repository is based on the [PythonExtra+ module template](https://github.com/lucio-2005/PythonExtra-Plus-Module).
 
 ## Licence
 

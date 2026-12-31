@@ -22,6 +22,8 @@ struct logic_sim {
     int16_t *readers;
     int16_t *heap, *work, *changed;
     uint8_t *value, *before, *input;
+    uint8_t *known;         /* it has been 0 or 1 before this step */
+    int start_at_0;
     int nparts, nnets, nheap, nwork, nchanged, nset;
 };
 
@@ -131,6 +133,13 @@ static int input(const logic_sim *s, const logic_part *p, int i)
     return p->in[i] == LOGIC_NONE ? 0 : s->value[p->in[i]];
 }
 
+/* The same for a clock, enable, set or reset */
+static int control(const logic_sim *s, const logic_part *p, int i)
+{
+    int v = input(s, p, i);
+    return v == LOGIC_X && s->start_at_0 && !s->known[p->in[i]] ? 0 : v;
+}
+
 /* What a flip-flop holds after a clock edge */
 static int clocked(const logic_sim *s, const logic_part *p, int q)
 {
@@ -170,8 +179,8 @@ static void evaluate(logic_sim *s, int part, int32_t time)
         /* What it holds, even if it's still on its way to the output */
         int q = st->place >= 0 ? st->value : s->value[p->out];
         if(p->type == LOGIC_SRLATCH) {
-            a = input(s, p, 0);
-            b = input(s, p, 1);
+            a = control(s, p, 0);
+            b = control(s, p, 1);
             if(a == 0 && b == 0) v = q;
             else if(a == 1 && b == 0) v = 1;
             else if(a == 0 && b == 1) v = 0;
@@ -181,8 +190,10 @@ static void evaluate(logic_sim *s, int part, int32_t time)
             break;
         }
         int c = p->type == LOGIC_JKFF ? 2 : 1;
-        int reset = input(s, p, c + 1), set = input(s, p, c + 2);
-        int clock = input(s, p, c), old = s->before[p->in[c]];
+        int reset = control(s, p, c + 1), set = control(s, p, c + 2);
+        int clock = control(s, p, c), old = s->before[p->in[c]];
+        if(s->start_at_0 && !s->known[p->in[c]])
+            old = clock; /* not an edge */
         if(reset == 1) v = 0;
         else if(set == 1) v = 1;
         else {
@@ -234,6 +245,19 @@ void logic_set(logic_sim *s, int net, int value)
     s->input[net] = value;
 }
 
+void logic_start_at_0(logic_sim *s)
+{
+    s->start_at_0 = 1;
+    for(int i = 0; i < s->nparts; i++) {
+        const logic_part *p = &s->parts[i];
+        if(p->type < LOGIC_DFF)
+            continue;
+        logic_set(s, p->out, 0);
+        if(p->out_n != LOGIC_NONE)
+            logic_set(s, p->out_n, 1);
+    }
+}
+
 int32_t logic_next(const logic_sim *s)
 {
     return s->nheap ? s->states[s->heap[0]].time : -1;
@@ -265,8 +289,11 @@ void logic_step(logic_sim *s, int32_t time)
         s->states[s->work[i]].marked = 0;
         evaluate(s, s->work[i], time);
     }
-    for(int i = 0; i < s->nchanged; i++)
-        s->before[s->changed[i]] = s->value[s->changed[i]];
+    for(int i = 0; i < s->nchanged; i++) {
+        int net = s->changed[i];
+        s->before[net] = s->value[net];
+        s->known[net] |= (s->value[net] != LOGIC_X);
+    }
 }
 
 /*** Setup ***/
@@ -314,7 +341,7 @@ size_t logic_size(const logic_part *parts, int nparts, int nnets, int *bad)
     *bad = -1;
     return ALIGN(sizeof(logic_sim)) + ALIGN(nparts * sizeof(state)) +
         ALIGN((nnets + 2) * sizeof(int32_t)) +
-        ALIGN((readers + 2 * nparts + nnets) * sizeof(int16_t)) + 3 * nnets;
+        ALIGN((readers + 2 * nparts + nnets) * sizeof(int16_t)) + 4 * nnets;
 }
 
 logic_sim *logic_init(void *memory, const logic_part *parts, int nparts,
@@ -330,6 +357,7 @@ logic_sim *logic_init(void *memory, const logic_part *parts, int nparts,
     s->change = change;
     s->arg = arg;
     s->nheap = s->nwork = s->nchanged = s->nset = 0;
+    s->start_at_0 = 0;
 
     s->states = (state *)m;
     m += ALIGN(nparts * sizeof(state));
@@ -360,9 +388,11 @@ logic_sim *logic_init(void *memory, const logic_part *parts, int nparts,
     s->value = (uint8_t *)m;
     s->before = s->value + nnets;
     s->input = s->before + nnets;
+    s->known = s->input + nnets;
     for(int i = 0; i < nnets; i++) {
         s->value[i] = s->before[i] = LOGIC_X;
         s->input[i] = 255;
+        s->known[i] = 0;
     }
     return s;
 }

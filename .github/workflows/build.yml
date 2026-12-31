@@ -1,0 +1,55 @@
+# Tests the module on a computer, and builds logic.mpy. It's kept with the run
+# for 14 days. When a release is published, it's also attached to it.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog
+      - run: tests/pc/run.sh 2000
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          path: logic.mpy
+          archive: false # not in a zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'release'
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # to attach the module to the release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: logic.mpy
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ github.event.release.tag_name }}
+        run: gh release upload "$VERSION" logic.mpy --clobber

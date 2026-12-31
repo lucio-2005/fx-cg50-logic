@@ -45,6 +45,11 @@ size_t logic_size(const logic_part *parts, int nparts, int nnets, int *bad);
 logic_sim *logic_init(void *memory, const logic_part *parts, int nparts,
     int nnets, logic_change change, void *arg);
 
+/* Call it before the first step, if flip-flops and latches should start at 0
+   and not as unknown. Their clock, enable, set and reset then count as 0 until
+   they're known for the first time. */
+void logic_start_at_0(logic_sim *s);
+
 /* Sets a net that no part drives. It takes effect at the next logic_step(). */
 void logic_set(logic_sim *s, int net, int value);
 

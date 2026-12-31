@@ -14,7 +14,7 @@ TYPES = ("and nand or nor xor xnor not buf mux dff tff jkff dlatch "
 CLOCK, RESET, SET, ENABLE, INPUTS = 0, 1, 2, 3, 8
 
 
-def simulate(nets, parts, inputs, end):
+def simulate(nets, parts, inputs, end, start_at_0=False):
     """parts: (type, delay, out, out_n, ins); inputs: (time, net, value)"""
     lines = [f"{nets} {len(parts)} {len(inputs)} {end}"]
     for kind, delay, out, out_n, ins in parts:
@@ -23,13 +23,14 @@ def simulate(nets, parts, inputs, end):
     lines += ["%d %d %d" % i for i in inputs]
     with open("c.txt", "w") as f:
         f.write("\n".join(lines))
-    r = subprocess.run([RUN, "c.txt"], capture_output=True, text=True)
+    r = subprocess.run([RUN, "c.txt"] + ["0"] * start_at_0,
+                       capture_output=True, text=True)
     if r.stderr or r.returncode not in (0, 2):
         sys.exit("run: " + r.stderr[:2000])
     return r.stdout.splitlines()
 
 
-def verilog(nets, parts, inputs, end):
+def verilog(nets, parts, inputs, end, start_at_0=False):
     v = ["module t;"]
     driven = {n for p in parts for n in (p[2], p[3])}
     v += [f"{'wire' if n in driven else 'reg'} n{n};" for n in range(nets)]
@@ -41,7 +42,7 @@ def verilog(nets, parts, inputs, end):
             v.append(f"{kind} #{delay} (n{out}, {', '.join(w)});")
         else:
             q = f"q{i}"
-            v.append(f"reg {q};")
+            v.append(f"reg {q};" + f" initial {q} = 0;" * start_at_0)
             if kind == "srlatch":
                 s, r = w
                 v.append(f"always @* case ({{{s},{r}}}) 2'b00: ; 2'b10: {q} = 1;"
@@ -116,7 +117,8 @@ def random_circuit(seed):
                 ins += [CLOCK, RESET, SET]
         parts.append((kind, r.randint(1, 4), out[i], out_n, ins))
     data = range(ENABLE + 1, INPUTS)
-    inputs = [(0, CLOCK, 0), (0, RESET, 1), (0, SET, 0), (0, ENABLE, 0)]
+    start_at_0 = r.random() < .5    # then there's no reset
+    inputs = [(0, CLOCK, 0), (0, RESET, int(not start_at_0)), (0, SET, 0), (0, ENABLE, 0)]
     inputs += [(0, n, r.randint(0, 1)) for n in data] + [(500, RESET, 0)]
     for t in range(1000, 16000, 1000):
         inputs += [(t + n * 9, n, r.randint(0, 1)) for n in data]
@@ -126,14 +128,20 @@ def random_circuit(seed):
         if r.random() < .2:
             n = r.choice((RESET, SET))
             inputs += [(t + 700, n, 1), (t + 750, n, 0)]
-    return nets, parts, sorted(inputs, key=lambda i: i[0]), 17000
+    return (nets, parts, sorted(inputs, key=lambda i: i[0]), 17000,
+            start_at_0)
 
 
 def compare():
     changes = 0
     for seed in range(FIRST, FIRST + COUNT):
         c = random_circuit(seed)
-        ours, theirs = sorted(set(simulate(*c))), sorted(set(verilog(*c)))
+        ours, theirs = simulate(*c), verilog(*c)
+        if c[4]:
+            # In Verilog, the outputs only become 0 after the first delay
+            ours, theirs = ([l for l in x if int(l.split()[0]) >= 900]
+                            for x in (ours, theirs))
+        ours, theirs = sorted(set(ours)), sorted(set(theirs))
         if ours != theirs:
             wrong = sorted(set(ours) ^ set(theirs),
                            key=lambda l: int(l.split()[0]))
@@ -212,6 +220,18 @@ def known():
     assert latch("dlatch", (1, 1), (1, 2)) == "1"
     assert latch("dlatch", (1, 1), (0, 2)) == "x"
     assert latch("dlatch", (1, 1), (1, 0), (0, 0)) == "1"
+
+    # Starting at 0, with a clock, reset and set that come through a NOT. The
+    # clock is 1 after the first delay, which isn't an edge.
+    parts = [("not", 3, 2, -1, [0]), ("not", 3, 3, -1, [1]),
+             ("dff", 1, 4, 5, [5, 2, 3, 3])]
+    steps = [(0, 0, 0), (0, 1, 1), (20, 0, 1), (30, 0, 0)]
+    v = [l for l in simulate(6, parts, steps, 100, True) if " 4 " in l]
+    assert v == ["0 4 0", "34 4 1"], v
+    # An input that becomes unknown later still counts
+    v = simulate(4, [("dff", 1, 3, -1, [0, 1, 2, -1])],
+                 [(0, 0, 1), (0, 1, 0), (0, 2, 0), (9, 1, 2)], 100, True)
+    assert "10 3 x" in v
 
     # Circuits that aren't valid
     ok = ("and", 1, 2, -1, [0, 1])
