@@ -14,7 +14,7 @@ The first build downloads PythonExtra+ to `.pythonextra/<version>/`. There, `doc
 
 ## Rules
 
-- The module is only the engine. It must not draw or read keys.
+- The module is only the engine. It must not draw or read keys. Put anything with an interface in `examples`.
 - In `module.c`, `static` variables that aren't `const` can't have an initial value. `mp_obj_get_int()` is unsigned.
 - Get memory with `get_memory()` or `try_memory()`, which fill it with zeros. Old contents can look like addresses to the garbage collector.
 - `delay_ms()` and `progress()` can leave with an exception. Call them only between two steps, when the circuit is in a valid state.

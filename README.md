@@ -7,8 +7,8 @@ It works with [PythonExtra+](https://github.com/lucio-2005/PythonExtra-Plus) 1.0
 ## Quick start
 
 1. Back up your calculator and install PythonExtra+.
-2. Download `logic.mpy` from the [latest release](../../releases/latest), or from the bottom of a run's page in the **Actions** tab. You can also [build it](#building).
-3. Copy it to the calculator by USB.
+2. Download `logic.mpy` and `examples.zip` from the [latest release](../../releases/latest), or from the bottom of a run's page in the **Actions** tab. You can also [build it](#building).
+3. Unzip the examples. Copy `logic.mpy` and `logic_demo.py` to the calculator by USB, and open `logic_demo.py` in PythonExtra+. It draws the timing diagram of a counter.
 
 ## Using it
 
@@ -81,7 +81,7 @@ With [Docker](https://docs.docker.com/get-started/get-docker/) installed, on Lin
 
 This makes `logic.mpy`. If you have the [fxSDK](https://git.planet-casio.com/Lephenixnoir/fxsdk) and the Python packages `pyelftools` and `ar`, run `make` instead.
 
-GitHub also builds the module after every push to `main` and every pull request. When you publish a release, it's attached to it.
+GitHub also builds the module after every push to `main` and every pull request. `logic.mpy` and `examples.zip` are at the bottom of the run's page, in the **Actions** tab. When you publish a release, they're attached to it.
 
 ## Using the engine in C
 
@@ -123,6 +123,8 @@ It makes 300 random circuits, writes each one in Verilog too, and checks that ev
 |-|-|
 | [`module.c`](module.c) | The Python interface |
 | [`src/logic.c`](src/logic.c), [`src/logic.h`](src/logic.h) | The engine |
+| [`examples/logic_demo.py`](examples/logic_demo.py) | Draws a timing diagram |
+| [`tests/test_logic.py`](tests/test_logic.py) | Tests, to run on the calculator |
 | [`tests/pc/run.sh`](tests/pc/run.sh) | Runs the tests |
 | [`tests/pc/test.py`](tests/pc/test.py) | Random and known circuits |
 | [`tests/pc/run.c`](tests/pc/run.c) | Runs a circuit from a file |
