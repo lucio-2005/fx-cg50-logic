@@ -6,6 +6,7 @@ This is a logic simulator as a native MicroPython module, written in C for Pytho
 - `module.c` is the Python interface.
 - Build with `./build.sh` (Docker), or `make` with the fxSDK. This makes `logic.mpy`. Warnings are errors.
 - Test with `tests/pc/run.sh`. It compares random circuits with Icarus Verilog, then runs `tests/test_logic.py` in MicroPython on a computer.
+- `examples/mixed.py` joins the module to `spice.mpy`, from the fx-cg50-spice repository. `tests/pc/run.sh` doesn't test it: ask the user to open `tests/test_mixed.py` on the calculator.
 - That isn't the calculator, so ask the user to open `tests/test_logic.py` there. Don't say that it works because it compiles.
 
 ## Read first

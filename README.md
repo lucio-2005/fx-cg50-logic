@@ -9,6 +9,7 @@ It works with [PythonExtra+](https://github.com/lucio-2005/PythonExtra-Plus) 1.0
 1. Back up your calculator and install PythonExtra+.
 2. Download `logic.mpy` and `examples.zip` from the [latest release](../../releases/latest), or from the bottom of a run's page in the **Actions** tab. You can also [build it](#building).
 3. Unzip the examples. Copy `logic.mpy` and `logic_demo.py` to the calculator by USB, and open `logic_demo.py` in PythonExtra+. It draws the timing diagram of a counter.
+4. For circuits that are also analog, copy `mixed.py`, `mixed_demo.py` and [`spice.mpy`](https://github.com/lucio-2005/fx-cg50-spice) too, and open `mixed_demo.py`.
 
 ## Using it
 
@@ -59,6 +60,35 @@ Reset, set and the opposite output can be left out, or be `None`.
 - `progress` can raise an exception to stop. AC/ON raises `KeyboardInterrupt`.
 - Mistakes in a circuit raise `ValueError` with the number of the part, from 0.
 
+## With SPICE
+
+[`examples/mixed.py`](examples/mixed.py) runs a circuit that is partly analog. It needs a [`spice.mpy`](https://github.com/lucio-2005/fx-cg50-spice) whose `run()` has `sync`, newer than 30 December 2026.
+
+```python
+import mixed
+
+# An oscillator: a NOT gate and an RC filter
+r = mixed.run("""Analog part
+Vn n 0 0
+R1 n a 10k
+C1 a 0 1n
+.tran 0.5u 100u
+""",
+    [("not", 10, ["a"], ["n"])],
+    to_logic={"a": ("v(a)", 1, 2)},     # 0 under 1 V, 1 over 2 V
+    to_spice={"n": "vn"},               # the gate moves this source
+    high=3)
+r.analog["v(a)"]    # as from spice.run()
+r.signals["n"]      # [(time in seconds, value), ...]
+```
+
+- A unit of the delays is 1 ns, unless you change `unit`.
+- `inputs` has the other inputs of the gates, as in `run()`. `low`, `high` and `rise` are the voltages of the sources and the seconds they take to change.
+- SPICE stops at every change of a gate, so a fast clock makes a long run slow.
+- If the times drift, give `.tran` a shorter maximum step, such as `.tran 0.5u 100u 0 0.1u`.
+
+On a computer, a comparator, a flip-flop and an RC filter in a loop switch 44 times within 5 ns of the exact times, over 200 µs, with steps of at most 0.1 µs.
+
 ## How it simulates
 
 - A signal is 0, 1 or unknown. Flip-flops and latches start at 0, and everything else as unknown.
@@ -107,7 +137,7 @@ This loop never ends for a circuit that never settles, such as a ring of three N
 
 ## Tests
 
-On the calculator, open [`tests/test_logic.py`](tests/test_logic.py).
+On the calculator, open [`tests/test_logic.py`](tests/test_logic.py). [`tests/test_mixed.py`](tests/test_mixed.py) also needs `mixed.py` and `spice.mpy`.
 
 On a computer, with GCC, make, Git, Python and [Icarus Verilog](https://github.com/steveicarus/iverilog) installed:
 
@@ -124,7 +154,8 @@ It makes 300 random circuits, writes each one in Verilog too, and checks that ev
 | [`module.c`](module.c) | The Python interface |
 | [`src/logic.c`](src/logic.c), [`src/logic.h`](src/logic.h) | The engine |
 | [`examples/logic_demo.py`](examples/logic_demo.py) | Draws a timing diagram |
-| [`tests/test_logic.py`](tests/test_logic.py) | Tests, to run on the calculator |
+| [`examples/mixed.py`](examples/mixed.py), [`examples/mixed_demo.py`](examples/mixed_demo.py) | Gates together with SPICE, and a staircase made by a counter |
+| [`tests/test_logic.py`](tests/test_logic.py), [`tests/test_mixed.py`](tests/test_mixed.py) | Tests, to run on the calculator |
 | [`tests/pc/run.sh`](tests/pc/run.sh) | Runs the tests |
 | [`tests/pc/test.py`](tests/pc/test.py) | Random and known circuits |
 | [`tests/pc/run.c`](tests/pc/run.c) | Runs a circuit from a file |
